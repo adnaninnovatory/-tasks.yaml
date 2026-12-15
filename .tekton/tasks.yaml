@@ -1,0 +1,61 @@
+apiVersion: tekton.dev/v1beta1
+kind: Task
+metadata:
+  name: run-jasmine-tests
+spec:
+  params:
+    - name: path-to-context
+      type: string
+      default: "."
+  workspaces:
+    - name: source
+  steps:
+    - name: install-and-test
+      image: node:20-alpine
+      workingDir: $(workspaces.source.path)/$(params.path-to-context)
+      script: |
+        npm ci
+        npm test
+---
+apiVersion: tekton.dev/v1beta1
+kind: Task
+metadata:
+  name: build-and-push-image
+spec:
+  params:
+    - name: image-url
+      type: string
+    - name: dockerfile
+      type: string
+      default: Dockerfile
+    - name: path-to-context
+      type: string
+      default: "."
+  workspaces:
+    - name: source
+  steps:
+    - name: build-push
+      image: quay.io/buildah/stable:latest
+      workingDir: $(workspaces.source.path)/$(params.path-to-context)
+      script: |
+        buildah bud -f $(params.dockerfile) -t $(params.image-url) .
+        buildah push $(params.image-url)
+---
+apiVersion: tekton.dev/v1beta1
+kind: Task
+metadata:
+  name: deploy-k8s-app
+spec:
+  params:
+    - name: deployment-name
+      type: string
+      default: tax-calculator-app
+    - name: image-url
+      type: string
+  steps:
+    - name: rollout-image
+      image: bitnami/kubectl:latest
+      script: |
+        kubectl create deployment $(params.deployment-name) --image=$(params.image-url) --dry-run=client -o yaml | kubectl apply -f -
+        kubectl set image deployment/$(params.deployment-name) $(params.deployment-name)=$(params.image-url)
+        kubectl rollout status deployment/$(params.deployment-name) --timeout=180s
