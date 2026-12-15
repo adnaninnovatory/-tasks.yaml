@@ -33,3 +33,41 @@ spec:
       workingDir: $(workspaces.source.path)/$(params.path-to-context)
       script: |
         npx jasmine
+
+        apiVersion: tekton.dev/v1beta1
+kind: Task
+metadata:
+  name: npm
+spec:
+  params:
+    - name: path-to-context
+      type: string
+      default: "."
+  workspaces:
+    - name: source
+  steps:
+    - name: run-npm-install
+      image: node:20-alpine
+      workingDir: $(workspaces.source.path)/$(params.path-to-context)
+      script: |
+        npm ci
+---
+apiVersion: tekton.dev/v1beta1
+kind: Task
+metadata:
+  name: jasmine
+spec:
+  params:
+    - name: path-to-context
+      type: string
+      default: "."
+  workspaces:
+    - name: source
+  steps:
+    - name: run-jasmine-tests
+      image: node:20-alpine
+      workingDir: $(workspaces.source.path)/$(params.path-to-context)
+      script: |
+        npx jasmine
+
+        
